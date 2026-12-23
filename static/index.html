@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抖音视频 AI 助手 · Hybrid RAG &amp; 三级容错转写</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --panel-2: #192340;
+      --border: #26345c;
+      --text: #e8eefc;
+      --muted: #96a4c7;
+      --accent: #5b8cff;
+      --accent-2: #34d399;
+      --warn: #fbbf24;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 50%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 20px 24px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      margin-bottom: 20px;
+    }
+    .brand h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: 0.3px; }
+    .brand p { margin: 0; color: var(--muted); font-size: 13px; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill {
+      font-size: 12px; padding: 6px 12px; border-radius: 999px; background: var(--panel-2);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .pill strong { color: var(--accent-2); }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, #4f7cff, #7c5cff); color: #fff; }
+    .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; justify-content: space-between; }
+    .sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+    input, textarea, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 82px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .quick-qs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+    .quick-q {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--panel-2);
+      border: 1px solid var(--border); color: #c7d6ff; cursor: pointer;
+    }
+    .quick-q:hover { border-color: var(--accent); }
+    .answer-box {
+      margin-top: 14px; padding: 14px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; white-space: pre-wrap; font-size: 13.5px;
+    }
+    .cite-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .cite {
+      padding: 10px 12px; background: var(--panel-2); border-left: 3px solid var(--accent);
+      border-radius: 8px; font-size: 12.5px;
+    }
+    .cite-head { display: flex; justify-content: space-between; color: #b9ccff; font-weight: 600; margin-bottom: 4px; }
+    .videos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+    .v-card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .v-title { font-size: 14.5px; font-weight: 700; margin: 0; }
+    .v-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(91,140,255,0.18);
+      color: #9bb8ff; border: 1px solid rgba(91,140,255,0.35);
+    }
+    .badge.tier { background: rgba(52,211,153,0.15); color: #6ee7b7; border-color: rgba(52,211,153,0.35); }
+    .badge.warn { background: rgba(251,191,36,0.15); color: #fcd34d; border-color: rgba(251,191,36,0.35); }
+    .v-summary { font-size: 13px; color: #d5e0fa; margin: 0; }
+    .v-points { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .status-bar { font-size: 12.5px; color: var(--accent-2); margin-top: 8px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>抖音视频 AI 助手</h1>
+        <p>三级容错语音转写 · 结构化纪要 · Hybrid RAG (BM25 + TF-IDF + RRF) · MCP Server + Agent Skill</p>
+      </div>
+      <div class="header-actions">
+        <span class="pill" id="stats-pill">知识库：<strong>0</strong> 视频 / <strong>0</strong> 片段</span>
+        <span class="pill" id="mode-pill">运行模式：<strong>离线就绪</strong></span>
+        <button class="btn-success" id="seed-btn">一键加载示例知识库（6 条）</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>跨视频 Hybrid RAG 问答 <span class="sub">BM25 + TF-IDF Cosine → RRF 融合</span></h2>
+        <div class="quick-qs">
+          <span class="quick-q" data-q="RAG 召回率怎么提升？切块和重排有什么建议？">RAG 召回与切块技巧</span>
+          <span class="quick-q" data-q="抖音批量转写遇到云端失败怎么三级容错？">三级容错转写链路</span>
+          <span class="quick-q" data-q="MCP Server 和 Agent Skill 组合有什么价值？">MCP + Skill 组合价值</span>
+          <span class="quick-q" data-q="FDE 前沿部署工程师需要哪些核心能力？">FDE 岗位核心能力</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <input id="ask-input" placeholder="输入你想跨视频检索的问题，支持中英文..." />
+          <button class="btn-primary" id="ask-btn" style="white-space:nowrap;">检索问答</button>
+        </div>
+        <div id="ask-output"></div>
+      </section>
+
+      <section class="card">
+        <h2>视频入库 &amp; 三级容错演示 <span class="sub">不填文案自动演示容错回退</span></h2>
+        <label>抖音分享文本或视频链接</label>
+        <input id="in-share" placeholder="例如：4.82 复制打开抖音 https://v.douyin.com/xxxx/ 或视频标题" />
+        <div class="row">
+          <div>
+            <label>视频标题（可选）</label>
+            <input id="in-title" placeholder="例如：Agent 工具调用容错实践" />
+          </div>
+          <div>
+            <label>作者（可选）</label>
+            <input id="in-author" placeholder="例如：何旭" />
+          </div>
+        </div>
+        <label>视频文案（可选；留空则触发 Tier 1 → Tier 2 → Tier 3 容错链路）</label>
+        <textarea id="in-transcript" placeholder="粘贴视频转写文案，或留空体验云端/本地失败后的标题兜底与降级链日志..."></textarea>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+          <span class="status-bar" id="ingest-status"></span>
+          <button class="btn-primary" id="ingest-btn">解析并入库</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>
+        已入库视频知识库与结构化纪要
+        <button class="btn-ghost" id="refresh-btn" style="padding:6px 12px; font-size:12px;">刷新列表</button>
+      </h2>
+      <div class="videos-grid" id="videos-grid"></div>
+    </section>
+  </div>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+
+    async function refreshHealthAndVideos() {
+      const [hRes, vRes] = await Promise.all([fetch('/health'), fetch('/api/videos')]);
+      const health = await hRes.json();
+      const vData = await vRes.json();
+      byId('stats-pill').innerHTML =
+        '知识库：<strong>' + health.stats.videos + '</strong> 视频 / <strong>' + health.stats.chunks + '</strong> 片段';
+      byId('mode-pill').innerHTML =
+        '运行模式：<strong>' + (health.llm_enabled ? 'LLM 增强' : '零依赖离线就绪') + '</strong>';
+      renderVideos(vData.videos || []);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, function(m) {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m];
+      });
+    }
+
+    function renderVideos(videos) {
+      const grid = byId('videos-grid');
+      if (!videos.length) {
+        grid.innerHTML = '<p style="color:#96a4c7; font-size:13px;">当前知识库为空，点击右上角「一键加载示例知识库」即可在 5 秒内体验跨视频 Hybrid RAG 问答。</p>';
+        return;
+      }
+      grid.innerHTML = videos.map(function(v) {
+        const note = v.note || {};
+        const tierClass = v.tier === 'tier3_title_fallback' ? 'warn' : 'tier';
+        const points = (note.key_points || []).slice(0, 3).map(function(p) {
+          return '<li>' + escapeHtml(p) + '</li>';
+        }).join('');
+        const tags = (note.tags || []).map(function(t) {
+          return '<span class="badge">' + escapeHtml(t) + '</span>';
+        }).join('');
+        return (
+          '<article class="v-card">' +
+            '<h3 class="v-title">' + escapeHtml(v.title) + '</h3>' +
+            '<div class="v-meta">' +
+              '<span>作者：' + escapeHtml(v.author) + '</span>' +
+              '<span>片段：' + v.chunk_count + '</span>' +
+              '<span class="badge ' + tierClass + '">' + escapeHtml(v.tier) + '</span>' +
+            '</div>' +
+            '<p class="v-summary">' + escapeHtml(note.one_line_summary || '') + '</p>' +
+            '<ul class="v-points">' + points + '</ul>' +
+            '<div class="tags">' + tags + '</div>' +
+          '</article>'
+        );
+      }).join('');
+    }
+
+    async function doAsk(q) {
+      const question = (q || byId('ask-input').value).trim();
+      if (!question) return;
+      byId('ask-input').value = question;
+      byId('ask-output').innerHTML = '<div class="answer-box">正在执行 BM25 + TF-IDF + RRF 混合检索...</div>';
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ question: question, top_k: 4 })
+      });
+      const data = await res.json();
+      const cites = (data.citations || []).map(function(c) {
+        return (
+          '<div class="cite">' +
+            '<div class="cite-head">' +
+              '<span>[' + c.ref + '] 《' + escapeHtml(c.title) + '》 · 片段 #' + c.chunk_index + '</span>' +
+              '<span>RRF=' + c.score + ' · chars ' + c.char_span[0] + '-' + c.char_span[1] + '</span>' +
+            '</div>' +
+            '<div>' + escapeHtml(c.snippet) + '</div>' +
+          '</div>'
+        );
+      }).join('');
+      byId('ask-output').innerHTML =
+        '<div class="answer-box">' + escapeHtml(data.answer) +
+        '\n\n<span style="color:#96a4c7;font-size:12px;">模式：' + escapeHtml(data.mode) +
+        ' · 耗时：' + data.latency_ms + ' ms</span></div>' +
+        '<div class="cite-list">' + cites + '</div>';
+    }
+
+    byId('seed-btn').onclick = async function() {
+      byId('seed-btn').disabled = true;
+      byId('seed-btn').textContent = '加载中...';
+      try {
+        await fetch('/api/demo/seed', { method: 'POST' });
+        await refreshHealthAndVideos();
+        await doAsk('RAG 召回率怎么提升？切块和重排有什么建议？');
+      } finally {
+        byId('seed-btn').disabled = false;
+        byId('seed-btn').textContent = '一键加载示例知识库（6 条）';
+      }
+    };
+
+    byId('ask-btn').onclick = function() { doAsk(); };
+    byId('ask-input').addEventListener('keydown', function(e) { if (e.key === 'Enter') doAsk(); });
+    document.querySelectorAll('.quick-q').forEach(function(el) {
+      el.onclick = function() { doAsk(el.dataset.q); };
+    });
+
+    byId('ingest-btn').onclick = async function() {
+      const body = {
+        share_text: byId('in-share').value.trim(),
+        title: byId('in-title').value.trim() || null,
+        author: byId('in-author').value.trim() || null,
+        transcript: byId('in-transcript').value.trim() || null
+      };
+      byId('ingest-status').textContent = '处理中...';
+      const res = await fetch('/api/ingest', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        byId('ingest-status').textContent = '错误：' + (data.detail || '入库失败');
+        return;
+      }
+      byId('ingest-status').textContent =
+        '已入库（' + data.tier + '，降级链：' + (data.fallback_chain || []).join(' → ') + '）';
+      byId('in-share').value = '';
+      byId('in-title').value = '';
+      byId('in-author').value = '';
+      byId('in-transcript').value = '';
+      await refreshHealthAndVideos();
+    };
+
+    byId('refresh-btn').onclick = refreshHealthAndVideos;
+    refreshHealthAndVideos();
+  <\/script>
+</body>
+</html>

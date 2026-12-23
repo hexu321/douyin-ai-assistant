@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "douyin-ai-assistant": {
+      "command": "python3",
+      "args": [
+        "-m",
+        "douyin_ai.mcp_server"
+      ],
+      "env": {
+        "DOUYIN_AI_DB_PATH": "./data/knowledge.db",
+        "WHISPER_MODEL_SIZE": "small",
+        "WHISPER_PREFER_CUDA": "true"
+      }
+    }
+  }
+}
